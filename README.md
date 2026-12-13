@@ -39,19 +39,3 @@ docker compose up -d --build
 ```
 
 Cloudflare 터널 `grace.dpdns.org` → `localhost:3001` 이 bible-web 으로 들어온다.
-
-## 예전 DB 에서 옮기기 (1회)
-
-```bash
-docker compose up -d bible-postgres          # bible-api 는 아직 띄우지 말 것
-scripts/migrate-legacy-db.sh <원본 컨테이너> <원본 DB> <원본 계정>
-docker compose up -d --build
-```
-
-회원(id 보존, 휴대폰 제외)과 bible 스키마를 복사하고 건수를 대조한다. 원본은 읽기만 한다. 대상이 비어 있지 않으면 멈춘다.
-
-## 주의
-
-- 본문 저작권: 역본 미확인(개역개정이면 대한성서공회 사용허락 필요). 배포 전 확인.
-- `JWT_SECRET` 을 바꾸면 전원 재로그인. `DB_PASSWORD` 는 볼륨 최초 생성 값으로 고정된다.
-- Spring Boot 4 = Jackson 3 — 요청 DTO 의 primitive 필드는 생략되면 400 이 난다. 선택 필드는 래퍼 타입으로.
