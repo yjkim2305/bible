@@ -1,0 +1,28 @@
+apply plugin: 'org.springframework.boot'
+apply plugin: 'io.spring.dependency-management'
+
+dependencies {
+    implementation project(':bible-common')
+
+    // 본문은 인메모리라 JPA 를 쓰지 않지만, 개인화(북마크·읽기 진도) 확장을 위해 배선만 해둔다.
+    // 엔티티가 아직 없어도 기동은 정상 — bible 전용 스키마를 쓰므로 다른 서비스 테이블과 섞이지 않는다.
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+
+    implementation 'org.mapstruct:mapstruct:1.6.3'
+
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok-mapstruct-binding:0.2.0'
+    annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+
+    runtimeOnly 'org.postgresql:postgresql'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// 일반(plain) jar 비활성화 — Docker COPY 시 bootJar 와 -plain.jar 가 글롭으로 충돌하지 않도록.
+tasks.named('jar') {
+    enabled = false
+}

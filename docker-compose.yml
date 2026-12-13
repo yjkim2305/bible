@@ -1,0 +1,65 @@
+# 은혜성경 — bible-postgres(DB) + bible-api(로그인·성경·개인화) + bible-web(nginx 정적 + /api 프록시).
+#
+# 값은 .env 에서 온다(.env.example 참고). 시크릿이 없으면 up 이 바로 실패한다.
+#   JWT_SECRET   바꾸면 발급된 토큰 전부 무효 → 전원 재로그인
+#   DB_PASSWORD  바꾸면 기존 bible_pgdata 볼륨에 접속할 수 없다(최초 생성 때 값으로 고정)
+#
+#   docker compose up -d --build
+#   bible-web 이 WEB_PORT(기본 3001) — Cloudflare 터널 grace.dpdns.org → localhost:3001 이 여기로 온다.
+services:
+  bible-postgres:
+    image: postgres:17-alpine
+    container_name: bible-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-bible}
+      POSTGRES_USER: ${DB_USERNAME:-bible}
+      POSTGRES_PASSWORD: '${DB_PASSWORD:?DB_PASSWORD 필요 — .env 확인}'
+      TZ: Asia/Seoul
+      PGTZ: Asia/Seoul
+    volumes:
+      - bible_pgdata:/var/lib/postgresql/data
+      # 최초 생성 때만 실행된다 — bible 스키마 생성.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-bible} -d ${DB_NAME:-bible}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bible-api:
+    build:
+      context: ./backend
+      dockerfile: bible-api/Dockerfile
+    image: bible/bible-api
+    container_name: bible-api
+    restart: unless-stopped
+    depends_on:
+      bible-postgres:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Seoul
+      DB_URL: jdbc:postgresql://bible-postgres:5432/${DB_NAME:-bible}
+      DB_USERNAME: ${DB_USERNAME:-bible}
+      DB_PASSWORD: '${DB_PASSWORD:?DB_PASSWORD 필요 — .env 확인}'
+      JPA_DDL_AUTO: ${JPA_DDL_AUTO:-update}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3001}
+      JWT_SECRET: '${JWT_SECRET:?JWT_SECRET 필요 — .env 확인}'
+      ADMIN_NAME: ${ADMIN_NAME:-관리자}
+      # 비우면 관리자 비밀번호를 건드리지 않는다(AdminBootstrap).
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+
+  bible-web:
+    build: ./frontend
+    image: bible/bible-web
+    container_name: bible-web
+    restart: unless-stopped
+    environment:
+      BIBLE_API_UPSTREAM: bible-api:8089
+    depends_on:
+      - bible-api
+    ports:
+      - "${WEB_PORT:-3001}:80"
+
+volumes:
+  bible_pgdata:

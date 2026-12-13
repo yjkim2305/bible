@@ -1,0 +1,56 @@
+server:
+  port: 8089
+  # 앞단 프록시(Cloudflare 터널/nginx)의 X-Forwarded-* 반영 (refresh 쿠키 Secure 판정 근거).
+  forward-headers-strategy: framework
+  compression:
+    # 장 본문·검색 결과가 전부 텍스트라 gzip 효과가 크다(5KB → 1.5KB 수준).
+    enabled: true
+    mime-types: application/json
+    min-response-size: 1024
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,https://grace.dpdns.org}
+
+spring:
+  application:
+    name: bible-api
+  # 본문은 인메모리라 DB 를 쓰지 않는다. DB 는 회원·개인화(읽기표·통독계획·형광펜)·감사 로그용.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/bible}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:bible}
+    password: ${DB_PASSWORD:bible}
+    hikari:
+      # DB 왕복이 로그인·개인화뿐이라 커넥션을 많이 쥐고 있을 이유가 없다.
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    show-sql: ${JPA_SHOW_SQL:false}
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        # 모든 테이블(users·bible_reading_mark·bible_reading_plan·bible_highlight·audit_logs)이 이 스키마에 만들어진다.
+        # 스키마 자체는 DB 에 먼저 있어야 한다: CREATE SCHEMA IF NOT EXISTS bible; (docker 는 initdb 스크립트가 만든다)
+        default_schema: ${BIBLE_DB_SCHEMA:bible}
+
+# 값을 바꾸면 발급된 토큰이 전부 무효 → 전원 재로그인.
+jwt:
+  secret: ${JWT_SECRET:devOnlyInsecureJwtSecretChangeMeViaEnvAtLeast256BitsLongOk}
+  access-token-expiration: 3600000
+  refresh-token-expiration: ${JWT_REFRESH_EXPIRATION:2592000000}
+
+# 관리자 계정. ADMIN_PASSWORD 가 비어 있으면 손대지 않는다(AdminBootstrap).
+admin:
+  name: ${ADMIN_NAME:관리자}
+  password: ${ADMIN_PASSWORD:}
+
+# 자동로그인 refresh 쿠키. https 전용 운영이면 true 로 Secure 강제.
+auth:
+  cookie:
+    secure: ${AUTH_COOKIE_SECURE:false}
+
+logging:
+  level:
+    io.life.bible: ${BIBLE_LOG_LEVEL:INFO}

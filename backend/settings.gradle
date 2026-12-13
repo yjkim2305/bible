@@ -1,0 +1,4 @@
+rootProject.name = 'bible'
+
+include 'bible-common'
+include 'bible-api'
