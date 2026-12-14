@@ -73,7 +73,7 @@ export default function BiblePage() {
 
   return (
     <div
-      className="bible-page"
+      className={`bible-page${isSearching ? ' searching' : ''}`}
       // 본문 관련 CSS 는 전부 이 두 변수를 본다 → 컴포넌트마다 인라인 스타일을 뿌리지 않는다.
       style={{
         '--bible-font-size': `${display.fontSize}px`,
@@ -241,7 +241,10 @@ function BibleSearchBar({ query, onSubmit, onClear }: {
         <button type="button" className="bible-search-clear"
           onClick={() => { setInput(''); onClear(); }} aria-label="검색어 지우기">✕</button>
       )}
-      <button type="submit" className="btn btn-primary bible-search-go">검색</button>
+      <button type="submit" className="bible-search-go" aria-label="검색">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.9" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+      </button>
     </form>
   );
 }
@@ -413,6 +416,11 @@ function BibleReader({ bookKey, chapter, selection, onToggleVerse, display, onCh
 
       {data && (
         <>
+          <header className="bible-chapter-heading">
+            <div className="bible-chapter-eyebrow">{data.testament === 'OLD' ? '구약' : '신약'}</div>
+            <h1>{data.bookName} {data.chapter}장</h1>
+            <div className="bible-chapter-rule" aria-hidden="true" />
+          </header>
           <ol className="bible-verses">
             {data.verses.map(v => (
               <li

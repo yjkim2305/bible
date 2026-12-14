@@ -1,52 +1,58 @@
-package io.life.bible.common.security;
+package io.life.bible.infrastructure.security;
 
+import io.life.bible.application.service.SessionService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+/**
+ * 서버 세션(HttpOnly 쿠키) 인증 + CSRF.
+ *
+ * <p>Spring 의 HttpSession 은 쓰지 않는다(STATELESS) — 세션은 {@link SessionService} 가 DB 에 직접 둔다.
+ * 쿠키로 인증하므로 CSRF 를 켠다: {@code csrf.spa()} 가 XSRF-TOKEN 쿠키(JS 가 읽을 수 있음)를 내려주고,
+ * 프론트는 변경 요청마다 그 값을 X-XSRF-TOKEN 헤더로 돌려보낸다. 다른 사이트는 이 쿠키를 읽을 수 없다.
+ */
 @Configuration
 @EnableWebSecurity
-public class CommonSecurityConfig {
-
-    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+public class SecurityConfig {
 
     @Value("${cors.allowed-origins:http://localhost:3000}")
     private String allowedOrigins;
 
-    public CommonSecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
-        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
-    }
-
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, SessionService sessionService) throws Exception {
         http
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.spa())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(cache -> cache.disable())
+                .formLogin(form -> form.disable())
+                .httpBasic(basic -> basic.disable())
+                .logout(logout -> logout.disable())
                 .authorizeHttpRequests(auth -> auth
-                        // 로그인·로스터·refresh·logout 은 토큰 없이 연다.
-                        .requestMatchers("/api/auth/**").permitAll()
-                        // sendError → ERROR 디스패치는 JWT 필터를 건너뛰어 anonymous 가 된다.
-                        // /error 를 막아두면 원래 상태코드가 401로 덮여버림 → 허용.
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/auth/invites/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/logout",
+                                "/api/auth/signup", "/api/auth/password-reset").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // sendError → ERROR 디스패치는 인증 필터를 건너뛰어 anonymous 가 된다. 막으면 원래 상태코드가 401로 덮인다.
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated()
                 )
-                // 미인증(토큰 없음/만료/무효) → 401. 기본값은 403이라 프론트의 401→refresh 자동로그인 흐름이
-                // 안 터져 앱 재실행 시 로그아웃됐음.
-                // 인가 실패(권한 부족)는 403 — 401로 새면 프론트가 세션만료로 오인해 refresh 루프를 탄다.
-                // sendError 대신 JSON 직접 기록: ERROR 디스패치 재진입으로 401이 되는 문제 회피.
+                // 미인증 → 401(프론트가 로그인 화면으로). 권한 부족·CSRF 실패 → 403.
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
                         .accessDeniedHandler((request, response, e) -> {
@@ -60,12 +66,11 @@ public class CommonSecurityConfig {
                         .httpStrictTransportSecurity(hsts -> hsts
                                 .includeSubDomains(true)
                                 .maxAgeInSeconds(31536000))
-                        .referrerPolicy(referrer -> referrer
-                                .policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
                         .permissionsPolicyHeader(permissions -> permissions
                                 .policy("camera=(), microphone=(), geolocation=()"))
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new SessionAuthenticationFilter(sessionService), CsrfFilter.class);
 
         return http.build();
     }
@@ -75,12 +80,11 @@ public class CommonSecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(List.of(allowedOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Content-Type", "Authorization"));
+        config.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
     }
-
 }

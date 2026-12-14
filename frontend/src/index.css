@@ -1,33 +1,37 @@
 /* ========================================================
    은혜성경 — Design Tokens
-   Terracotta + amber on cream.
+   와인 액센트 + 따뜻한 회색, 본문은 명조(Noto Serif KR).
    ======================================================== */
 
 :root {
   /* 브라우저 기본 UI(스크롤바·셀렉트·날짜 선택기)도 테마를 따라가게. 없으면 다크에서 흰 위젯만 튄다. */
   color-scheme: light;
 
-  /* — Base surface palette (warm cream) — */
-  --cream-50:  #FFFCF6;
-  --cream-100: #FFF7EC;
-  --cream-200: #FBEFDD;
-  --cream-300: #F0E0C6;
-  --cream-400: #D8C4A0;
+  /* — Base surface palette (warm gray) — */
+  --cream-50:  #FAF8F4;
+  --cream-100: #F5F2ED;
+  --cream-200: #EFEBE4;
+  --cream-300: #ECE8E1;
+  --cream-400: #E2DCD6;
 
-  --ink-900: #2C2722;
-  --ink-700: #5E564C;
-  --ink-500: #8C8377;
-  --ink-300: #C8BFB1;
+  --ink-900: #1E1C19;
+  --ink-700: #57524B;
+  --ink-500: #6F6A62;
+  --ink-300: #9A948B;
 
-  /* — Brand terracotta / orange (primary accent) — */
-  --brand-50:  #FEF1E6;
-  --brand-100: #FBDFC6;
-  --brand-200: #F6C293;
-  --brand-300: #F4B860;
-  --brand-400: #F08A4B;
-  --brand-500: #D87A3A;
-  --brand-600: #B85F26;
-  --brand-700: #8E4717;
+  /* — Brand wine (primary accent) — 이름은 예전 토큰을 그대로 둔다(화면 CSS 가 전부 이걸 쓴다). */
+  --brand-50:  #F7F0EF;
+  --brand-100: #F1E9E6;
+  --brand-200: #E3C9CC;
+  --brand-300: #B97A82;
+  --brand-400: #7D2A35;
+  --brand-500: #7D2A35;
+  --brand-600: #6A222C;
+  --brand-700: #541A22;
+
+  /* — 금빛 포인트(절 번호·구분선) — */
+  --gold-500: #9A7B52;
+  --gold-line: linear-gradient(90deg, #E2CFA6, #B8976A);
 
   /* — Sun (highlights) — */
   --sun-100: #FFF1CC;
@@ -43,9 +47,10 @@
 
   /* — Card / surface — */
   --surface:        #FFFFFF;
-  --surface-alt:    var(--cream-100);
-  --surface-sunken: var(--cream-200);
-  --page-bg:        var(--cream-50);
+  --surface-alt:    var(--cream-50);
+  --surface-sunken: var(--cream-100);
+  --page-bg:        #FFFFFF;
+  --sidebar-bg:     var(--cream-50);
   --border:         var(--cream-300);
   --border-strong:  var(--cream-400);
 
@@ -57,11 +62,11 @@
   --text-muted:     var(--ink-500);
 
   /* — Shadows (warm, soft) — */
-  --shadow-xs: 0 1px 2px rgba(120, 80, 40, 0.05);
-  --shadow:    0 2px 6px rgba(120, 80, 40, 0.07), 0 1px 2px rgba(120, 80, 40, 0.04);
-  --shadow-md: 0 6px 18px rgba(120, 80, 40, 0.09), 0 2px 6px rgba(120, 80, 40, 0.05);
-  --shadow-lg: 0 18px 48px rgba(120, 80, 40, 0.13), 0 4px 12px rgba(120, 80, 40, 0.06);
-  --shadow-brand: 0 6px 20px rgba(216, 122, 58, 0.28);
+  --shadow-xs: 0 1px 2px rgba(31, 28, 24, 0.05);
+  --shadow:    0 2px 6px rgba(31, 28, 24, 0.06), 0 1px 2px rgba(31, 28, 24, 0.04);
+  --shadow-md: 0 6px 18px rgba(31, 28, 24, 0.08), 0 2px 6px rgba(31, 28, 24, 0.05);
+  --shadow-lg: 0 12px 32px rgba(31, 28, 24, 0.18), 0 4px 12px rgba(31, 28, 24, 0.06);
+  --shadow-brand: 0 6px 18px rgba(125, 42, 53, 0.22);
 
   /* — Radius — */
   --r-sm: 8px;
@@ -71,9 +76,10 @@
   --r-pill: 999px;
 
   /* — Type — */
-  --font-sans: 'Pretendard', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Fraunces', 'Pretendard', serif;
-  --font-num: 'Pretendard', ui-monospace, 'SF Mono', monospace;
+  --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Noto Serif KR', 'Nanum Myeongjo', serif;
+  --font-serif: 'Noto Serif KR', 'Nanum Myeongjo', serif;
+  --font-num: 'Noto Sans KR', ui-monospace, 'SF Mono', monospace;
 
   /* — 상태 배경/테두리/글자 (성공·실패·경고·정보) —
      화면마다 파스텔 색을 직접 박아 쓰면 다크모드에서 흰 배경만 남는다.
@@ -92,11 +98,11 @@
   --sens-fg:      #B45309;
 
   /* — 형광펜 — 다크에서는 같은 파스텔에 밝은 글씨를 얹으면 안 보인다 → 색도 함께 바뀐다 */
-  --hl-yellow: #FFE9A3;
-  --hl-green:  #C8EBD0;
-  --hl-blue:   #C7E2F2;
-  --hl-pink:   #F8CFDC;
-  --hl-purple: #DED3F0;
+  --hl-yellow: #FBEFC4;
+  --hl-green:  #D5ECDA;
+  --hl-blue:   #D3E6F2;
+  --hl-pink:   #F6D6E0;
+  --hl-purple: #E4DCF3;
   --hl-fg:     var(--ink-900);
 }
 
@@ -107,25 +113,32 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --cream-50:  #16130F;
-    --cream-100: #1D1913;
-    --cream-200: #262019;
-    --cream-300: #352E24;
-    --cream-400: #4B4133;
+    --cream-50:  #1A1815;
+    --cream-100: #22201C;
+    --cream-200: #2A2723;
+    --cream-300: #34302A;
+    --cream-400: #47423A;
 
-    --ink-900: #F1EAE0;
-    --ink-700: #C4BAAC;
-    --ink-500: #918879;
-    --ink-300: #5F564B;
+    --ink-900: #F1ECE4;
+    --ink-700: #C9C2B7;
+    --ink-500: #A39C91;
+    --ink-300: #6F6960;
 
-    --brand-50:  #33220F;
-    --brand-100: #452D14;
-    --brand-200: #6A431D;
+    --brand-50:  #2E1C1F;
+    --brand-100: #3A2227;
+    --brand-200: #5A3138;
+    --brand-300: #B5737C;
+    --brand-400: #D48C96;
+    --brand-500: #D48C96;
+    --brand-600: #E2A6AE;
+    --brand-700: #EDC0C6;
+    --gold-500: #C9A878;
 
-    --surface:        #1F1B15;
-    --surface-alt:    #262019;
-    --surface-sunken: #191510;
-    --page-bg:        #16130F;
+    --surface:        #1F1D1A;
+    --surface-alt:    #22201C;
+    --surface-sunken: #181613;
+    --page-bg:        #161412;
+    --sidebar-bg:     #1A1815;
     --border:         #352E24;
     --border-strong:  #4B4133;
 
@@ -158,25 +171,32 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --cream-50:  #16130F;
-  --cream-100: #1D1913;
-  --cream-200: #262019;
-  --cream-300: #352E24;
-  --cream-400: #4B4133;
+  --cream-50:  #1A1815;
+  --cream-100: #22201C;
+  --cream-200: #2A2723;
+  --cream-300: #34302A;
+  --cream-400: #47423A;
 
-  --ink-900: #F1EAE0;
-  --ink-700: #C4BAAC;
-  --ink-500: #918879;
-  --ink-300: #5F564B;
+  --ink-900: #F1ECE4;
+  --ink-700: #C9C2B7;
+  --ink-500: #A39C91;
+  --ink-300: #6F6960;
 
-  --brand-50:  #33220F;
-  --brand-100: #452D14;
-  --brand-200: #6A431D;
+  --brand-50:  #2E1C1F;
+  --brand-100: #3A2227;
+  --brand-200: #5A3138;
+  --brand-300: #B5737C;
+  --brand-400: #D48C96;
+  --brand-500: #D48C96;
+  --brand-600: #E2A6AE;
+  --brand-700: #EDC0C6;
+  --gold-500: #C9A878;
 
-  --surface:        #1F1B15;
-  --surface-alt:    #262019;
-  --surface-sunken: #191510;
-  --page-bg:        #16130F;
+  --surface:        #1F1D1A;
+  --surface-alt:    #22201C;
+  --surface-sunken: #181613;
+  --page-bg:        #161412;
+  --sidebar-bg:     #1A1815;
   --border:         #352E24;
   --border-strong:  #4B4133;
 
@@ -3041,3 +3061,243 @@ a { color: inherit; text-decoration: none; }
 .spend-done-label { font-size: 12px; font-weight: 600; color: var(--ink-500); }
 .spend-done-figures strong { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
 .spend-done-minus { color: var(--danger); }
+
+/* ===== 내 정보 / 관리 ===== */
+.account-page, .admin-page { max-width: 820px; }
+.account-card { margin-bottom: 18px; }
+.account-info { display: grid; grid-template-columns: 90px 1fr; gap: 10px 14px; margin: 0; font-size: 15px; }
+.account-info dt { color: var(--ink-500); font-weight: 600; }
+.account-info dd { margin: 0; color: var(--ink-900); font-weight: 600; }
+.admin-section { margin-bottom: 26px; }
+.admin-invite-form { align-items: flex-end; margin-bottom: 8px; }
+.admin-invite-form .admin-num { flex: 0 0 120px; }
+.admin-invite-form .admin-submit { flex: 0 0 auto; }
+.admin-issued .copy-value { font-size: 13px; word-break: break-all; }
+.admin-list {
+  display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow);
+}
+.admin-row {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center;
+  padding: 12px 18px; border-top: 1px solid var(--border); font-size: 14px;
+}
+.admin-row:first-child { border-top: none; }
+.admin-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.admin-name { font-weight: 600; color: var(--ink-900); }
+.admin-meta select { padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink-900); }
+.admin-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.admin-status { background: var(--cream-200); color: var(--ink-700); }
+.admin-status-active { background: var(--ok-bg); color: var(--ok-fg); }
+.admin-status-revoked { background: var(--bad-bg); color: var(--danger); }
+@media (max-width: 720px) {
+  .admin-row { grid-template-columns: 1fr; gap: 8px; }
+  .admin-actions { justify-content: flex-start; }
+  .admin-invite-form .admin-num, .admin-invite-form .admin-submit { flex: 1 1 100%; }
+}
+
+/* ========================================================
+   리디자인(은혜성경 리디자인 캔버스) — 이 블록이 위의 규칙을 덮어쓴다.
+   와인 액센트 · 따뜻한 회색 · 본문 명조 · 반투명 로그인 카드.
+   ======================================================== */
+
+/* ----- 로그인·가입·재설정 ----- */
+.auth2 {
+  position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden;
+  display: flex; flex-direction: column;
+  background: #F5F1EC; color: #1E1C19; font-family: var(--font-sans);
+}
+.auth2-bg { position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(115deg, rgba(255,255,255,0) 32%, rgba(255,255,255,0.6) 46%, rgba(255,255,255,0) 58%),
+    radial-gradient(60% 55% at 16% 20%, #FFFFFF 0%, rgba(255,255,255,0) 70%),
+    radial-gradient(45% 50% at 84% 16%, rgba(230,216,240,0.9) 0%, rgba(230,216,240,0) 70%),
+    radial-gradient(50% 55% at 80% 86%, rgba(212,228,240,0.85) 0%, rgba(212,228,240,0) 70%),
+    radial-gradient(55% 50% at 14% 90%, rgba(244,224,202,0.95) 0%, rgba(244,224,202,0) 70%),
+    linear-gradient(135deg, #F7F3EE 0%, #EFEAF1 50%, #F5EEE5 100%);
+}
+.auth2-bg::after { content: ''; position: absolute; inset: 0; opacity: 0.55;
+  background-image: radial-gradient(rgba(255,255,255,0.9) 0.7px, rgba(255,255,255,0) 1px);
+  background-size: 5px 5px;
+}
+.auth2-header { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 40px 64px; }
+.auth2-brand { font-family: var(--font-serif); font-size: 22px; font-weight: 600; letter-spacing: -0.2px; }
+.auth2-tag { font-size: 13px; letter-spacing: 1px; color: #6F6A62; }
+.auth2-main { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 64px 24px 40px; }
+.auth2-card {
+  width: 100%; max-width: 440px;
+  background: rgba(255,255,255,0.7);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  border: 1px solid rgba(255,255,255,0.95); border-radius: 24px;
+  padding: 44px 40px;
+  box-shadow: 0 30px 80px rgba(70,58,84,0.12), 0 2px 6px rgba(70,58,84,0.05);
+  display: flex; flex-direction: column; gap: 28px;
+}
+.auth2-head { display: flex; flex-direction: column; gap: 10px; }
+.auth2-title { font-family: var(--font-serif); font-size: 32px; font-weight: 600; letter-spacing: -0.6px; line-height: 1.3; }
+.auth2-rule { width: 28px; height: 2px; border-radius: 1px; background: var(--gold-line); }
+.auth2-sub { font-size: 15px; line-height: 1.6; color: #6F6A62; }
+.auth2 .auth-form-stack { gap: 18px; }
+.auth2 .form-group { gap: 8px; }
+.auth2 .form-group label { font-size: 13px; font-weight: 500; color: #57524B; }
+.auth2 .form-group input, .auth2 .form-group select {
+  height: 50px; padding: 0 16px; border: 1px solid #E2DCD6; border-radius: 12px;
+  background: rgba(255,255,255,0.92); color: #1E1C19; font-size: 16px;
+}
+.auth2 .form-group input::placeholder { color: #9A948B; }
+.auth2 .form-group input:focus, .auth2 .form-group select:focus { border-color: #B8976A; box-shadow: 0 0 0 4px rgba(184,151,106,0.18); outline: none; }
+.auth2 .form-hint, .auth2 .muted { color: #6F6A62; font-size: 12px; }
+.auth2 .auth-remember { font-size: 14px; color: #1E1C19; gap: 10px; }
+.auth2 .auth-remember input { width: 18px; height: 18px; accent-color: #2B2833; }
+.auth2 .auth-remember .muted { font-size: 13px; }
+.auth2-submit {
+  height: 52px; margin-top: 4px; border: 0; border-radius: 12px; cursor: pointer;
+  background: #2B2833; color: #FFFFFF; font-size: 16px; font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 8px 20px rgba(43,40,51,0.22);
+}
+.auth2-submit:hover { background: #1E1C24; }
+.auth2-submit:disabled { opacity: 0.6; cursor: default; }
+.auth2-secondary {
+  display: flex; align-items: center; justify-content: center; height: 50px;
+  border: 1px solid #E2DCD6; border-radius: 12px; background: rgba(255,255,255,0.92);
+  color: #1E1C19; font-size: 15px; font-weight: 500;
+}
+.auth2 .auth-error { margin: 0; border-radius: 12px; }
+.auth2 .alert { margin: 0; border-radius: 12px; }
+.auth2-footer { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; color: #6F6A62; text-align: center; }
+.auth2-footer a { color: #57524B; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 600px) {
+  .auth2-header { flex-direction: column; align-items: flex-start; gap: 8px; padding: 64px 28px 0; }
+  .auth2-brand { font-size: 28px; letter-spacing: -0.4px; }
+  .auth2-main { padding: 48px 16px 32px; }
+  .auth2-card { padding: 28px 22px; gap: 20px; border-radius: 24px; }
+  .auth2-title { font-size: 24px; letter-spacing: -0.4px; }
+  .auth2-footer { margin-top: auto; font-size: 12px; }
+}
+
+/* ----- 사이드바·하단 탭 ----- */
+.sidebar { background: var(--sidebar-bg); }
+.sidebar-brand { padding: 28px 24px 24px; gap: 10px; }
+.brand-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--brand-400); box-shadow: none; color: #FFFFFF; }
+.brand-text { font-family: var(--font-serif); font-size: 18px; font-weight: 600; letter-spacing: -0.2px; }
+.sidebar-toggle { border: 0; background: transparent; color: var(--ink-500); width: 32px; height: 32px; border-radius: 8px; }
+.sidebar-toggle:hover { background: var(--cream-200); }
+.nav-item { height: 44px; padding: 0 12px; font-size: 15px; font-weight: 400; color: var(--ink-700); }
+.nav-item:hover { background: var(--cream-200); color: var(--ink-900); }
+.nav-item.active { background: var(--brand-100); color: var(--brand-500); font-weight: 600; }
+.nav-item.active::before { display: none; }
+.nav-icon { width: 20px; height: 20px; display: grid; place-items: center; }
+.user-badge { background: transparent; border: 0; padding: 6px 8px 10px; }
+.user-avatar { border-radius: 50%; background: var(--cream-300); color: var(--ink-700); font-weight: 600; }
+.user-name { font-size: 14px; }
+.user-role { font-size: 12px; }
+.theme-full, .logout-full { display: flex; align-items: center; gap: 12px; }
+.mobile-brand { font-family: var(--font-serif); font-weight: 600; }
+.theme-btn { display: grid; place-items: center; color: var(--ink-700); }
+@media (max-width: 860px) {
+  .mobile-header { background: var(--surface); }
+  .bottom-nav { background: var(--surface); }
+  .bottom-nav-item { color: var(--ink-500); }
+  .bottom-nav-item.active { color: var(--brand-500); font-weight: 600; }
+  .bottom-nav-icon { display: grid; place-items: center; }
+}
+
+/* ----- 버튼·폼 기본 ----- */
+.btn-primary { background: var(--brand-400); box-shadow: var(--shadow-brand); }
+.btn-primary:hover { background: var(--brand-600); }
+.page-hero h1 { font-family: var(--font-serif); font-weight: 600; letter-spacing: -0.6px; }
+
+/* ----- 성경 읽기 ----- */
+.bible-title-btn { border: 0; background: transparent; padding: 0 12px 0 4px; min-height: 44px; }
+.bible-title-text { font-family: var(--font-serif); font-size: 20px; font-weight: 600; }
+.bible-title-caret { color: var(--ink-500); font-size: 11px; }
+.bible-search-input { border: 0; border-radius: 22px; background: var(--cream-100); padding: 0 40px 0 18px; }
+.bible-search-input:focus { outline: none; box-shadow: 0 0 0 3px var(--brand-100); }
+.bible-tool { min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 18px; font-weight: 500; }
+.bible-tool.on { background: var(--brand-100); border-color: var(--brand-200); color: var(--brand-500); }
+
+.bible-chapter-heading { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 40px 0 28px; }
+.bible-chapter-eyebrow { font-size: 13px; letter-spacing: 2px; color: var(--ink-500); }
+.bible-chapter-heading h1 { font-family: var(--font-serif); font-size: 40px; font-weight: 600; letter-spacing: -0.6px; line-height: 1.25; color: var(--ink-900); }
+.bible-chapter-rule { width: 32px; height: 2px; border-radius: 1px; background: var(--brand-400); margin-top: 6px; }
+
+.bible-verses { max-width: 680px; margin: 0 auto; }
+.bible-verse { gap: 8px; padding: 6px 10px; }
+.bible-verse:hover { background: var(--cream-50); }
+.bible-verse.selected { background: var(--brand-50); }
+.bible-verse.selected .bible-verse-text {
+  text-decoration: underline dotted var(--brand-400); text-decoration-thickness: 2px; text-underline-offset: 6px;
+}
+.bible-verse-no { min-width: 22px; padding-top: 9px; font-size: 11px; font-weight: 600; color: var(--gold-500); }
+.bible-verse-text {
+  font-family: var(--font-serif);
+  font-size: var(--bible-font-size, 17px);
+  line-height: var(--bible-line-height, 2.1);
+}
+.bible-verse-text.hl { border-radius: 3px; padding: 2px 0; }
+.bible-nav { max-width: 680px; margin-left: auto; margin-right: auto; padding-top: 24px; border-top: 1px solid var(--border); }
+.bible-nav .btn { border-radius: 22px; min-height: 44px; }
+
+.bible-actionbar { background: #1F1C18; color: #F3EEE5; padding: 8px 8px 8px 20px; border-radius: 28px; box-shadow: 0 12px 32px rgba(31,28,24,0.22); }
+.bible-actionbar-count { color: #F3EEE5; font-size: 14px; font-weight: 500; }
+@media (max-width: 600px) {
+  .bible-chapter-heading { padding: 24px 0 16px; gap: 8px; }
+  .bible-chapter-eyebrow { font-size: 12px; }
+  .bible-chapter-heading h1 { font-size: 28px; letter-spacing: -0.4px; }
+  .bible-chapter-rule { width: 28px; margin-top: 4px; }
+  .bible-verse { padding: 4px 6px; }
+}
+
+/* 다크 — 액션바만 직접 색을 쓰므로 여기서 맞춘다 */
+:root[data-theme="dark"] .bible-actionbar { background: #2A2622; border: 1px solid #3A352E; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bible-actionbar { background: #2A2622; border: 1px solid #3A352E; }
+}
+
+/* 본문 바탕은 민무늬 흰색(디자인) — 예전 배경 번짐 제거 */
+.layout::before { display: none; }
+
+/* 액센트 위 글자색 — 라이트는 흰색, 다크는 액센트가 밝은 분홍이라 어두운 글자 */
+:root { --on-brand: #FFFFFF; }
+:root[data-theme="dark"] { --on-brand: #1E1C19; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-brand: #1E1C19; } }
+.btn-primary, .brand-icon { color: var(--on-brand); }
+
+/* ----- 검색창: 둥근 알약 + 돋보기 버튼(디자인) ----- */
+.bible-search-input { height: 44px; padding: 0 76px 0 18px; }
+.bible-search-go {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: transparent; color: var(--ink-500);
+}
+.bible-search-go:hover { background: var(--cream-200); color: var(--ink-900); }
+.bible-search-clear { right: 44px; }
+
+/* PC: 장 제목과 같은 줄 오른쪽에 검색창(320px). 검색 결과 화면에서는 넓게 그대로 */
+@media (min-width: 861px) {
+  .bible-page { position: relative; }
+  .bible-page:not(.searching) .bible-search {
+    position: absolute; top: 0; right: 0; z-index: 5;
+    width: 340px; margin: 0;
+  }
+  .bible-page:not(.searching) .bible-head {
+    min-height: 44px; padding-right: 360px;
+    padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 0;
+  }
+}
+
+/* ----- 사이드바 통독 진도 카드 ----- */
+.sidebar-progress {
+  display: block; margin: 0 16px 16px; padding: 16px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+  color: var(--ink-900); text-decoration: none;
+  transition: border-color 0.15s;
+}
+.sidebar-progress:hover { border-color: var(--brand-200); }
+.sidebar-progress-top { display: flex; align-items: baseline; justify-content: space-between; font-size: 13px; color: var(--ink-500); }
+.sidebar-progress-top strong { font-family: var(--font-serif); font-size: 18px; font-weight: 600; color: var(--brand-500); }
+.sidebar-progress-bar { height: 6px; margin: 10px 0 8px; border-radius: 3px; background: var(--cream-200); overflow: hidden; }
+.sidebar-progress-bar span { display: block; height: 100%; border-radius: 3px; background: var(--brand-400); min-width: 2px; }
+.sidebar-progress-sub { font-size: 12px; color: var(--ink-500); }
+.sidebar-collapsed .sidebar-progress { display: none; }

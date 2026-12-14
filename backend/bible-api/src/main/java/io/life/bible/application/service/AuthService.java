@@ -1,105 +1,102 @@
 package io.life.bible.application.service;
 
+import io.life.bible.application.dto.InviteInfoDto;
 import io.life.bible.application.dto.LoginRequestDto;
-import io.life.bible.application.dto.LoginResponseDto;
 import io.life.bible.application.dto.LoginResult;
-import io.life.bible.application.dto.RefreshResult;
-import io.life.bible.application.dto.RosterGroupDto;
+import io.life.bible.application.dto.PasswordResetRequestDto;
+import io.life.bible.application.dto.SignupRequestDto;
 import io.life.bible.application.dto.UserResponseDto;
+import io.life.bible.application.repository.InviteRepository;
 import io.life.bible.application.repository.UserRepository;
 import io.life.bible.common.exception.BusinessException;
 import io.life.bible.common.exception.ErrorCode;
-import io.life.bible.common.security.JwtTokenProvider;
+import io.life.bible.domain.Invite;
+import io.life.bible.domain.InvitePurpose;
 import io.life.bible.domain.User;
-import io.life.bible.domain.UserRole;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.stream.Collectors;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
- * 로그인·토큰 재발급·로스터.
+ * 로그인(아이디+비밀번호, 회원·관리자 공통) · 초대 가입 · 비밀번호 재설정/변경.
  *
- * <p><b>자동 회원가입 없음.</b> 사전 등록된 로스터 회원만 로그인한다(members.csv → {@link MemberBootstrap}).
- * <ul>
- *   <li>회원: 이름 + 소속. 비밀번호 없음.</li>
- *   <li>관리자: 이름 + 비밀번호.</li>
- * </ul>
+ * <p>자유 가입은 없다. 관리자가 발급한 초대 링크로만 가입한다.
+ * 연속 실패 {@code auth.lock.max-failures}회(기본 5)면 {@code auth.lock.duration}(기본 15분) 잠근다.
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AuthService {
 
     private static final String SESSION_EXPIRED = "세션이 만료되었습니다. 다시 로그인해주세요.";
 
     private final UserRepository userRepository;
-    private final JwtTokenProvider jwtTokenProvider;
+    private final InviteRepository inviteRepository;
+    private final SessionService sessionService;
     private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
+    private final int maxFailures;
+    private final Duration lockDuration;
+    /** 없는 아이디에도 같은 시간만큼 BCrypt 를 돌려 응답 시간으로 아이디 존재를 알 수 없게 한다. */
+    private final String dummyHash;
 
-    @Transactional(readOnly = true)
-    public LoginResult login(LoginRequestDto dto) {
-        User user = StringUtils.hasText(dto.password()) ? adminLogin(dto) : memberLogin(dto);
-
-        String accessToken = jwtTokenProvider.createAccessToken(user.id(), user.role().name());
-        // 자동로그인 체크 시에만 refresh 토큰. 미체크면 쿠키 없이 세션 한정.
-        String refreshToken = Boolean.TRUE.equals(dto.rememberMe()) ? jwtTokenProvider.createRefreshToken(user.id()) : null;
-        return new LoginResult(new LoginResponseDto(accessToken, toResponse(user)), refreshToken);
+    public AuthService(UserRepository userRepository,
+                       InviteRepository inviteRepository,
+                       SessionService sessionService,
+                       PasswordEncoder passwordEncoder,
+                       Clock clock,
+                       @Value("${auth.lock.max-failures:5}") int maxFailures,
+                       @Value("${auth.lock.duration:PT15M}") Duration lockDuration) {
+        this.userRepository = userRepository;
+        this.inviteRepository = inviteRepository;
+        this.sessionService = sessionService;
+        this.passwordEncoder = passwordEncoder;
+        this.clock = clock;
+        this.maxFailures = maxFailures;
+        this.lockDuration = lockDuration;
+        this.dummyHash = passwordEncoder.encode("dummy-password-for-timing");
     }
 
-    private User adminLogin(LoginRequestDto dto) {
-        String name = dto.name().trim();
-        User user = userRepository.findFirstByNameAndRole(name, UserRole.ADMIN)
-                .orElseThrow(() -> {
-                    log.warn("[ADMIN_LOGIN_DENY] not-found name={}", name);
-                    return new BusinessException(ErrorCode.INVALID_CREDENTIALS, "관리자 계정을 찾을 수 없습니다.");
-                });
-        if (user.password() == null || !passwordEncoder.matches(dto.password(), user.password())) {
-            log.warn("[ADMIN_LOGIN_DENY] bad-password name={}", name);
-            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, "관리자 비밀번호가 올바르지 않습니다.");
-        }
-        return user;
-    }
+    /** 실패 횟수 기록은 예외를 던져도 남아야 하므로 BusinessException 에 롤백하지 않는다. */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public LoginResult login(LoginRequestDto dto, String ip, String userAgent) {
+        String loginId = CredentialPolicy.normalizeLoginId(dto.loginId());
+        LocalDateTime now = LocalDateTime.now(clock);
 
-    private User memberLogin(LoginRequestDto dto) {
-        String cohort = dto.cohort() == null ? null : dto.cohort().trim();
-        if (!StringUtils.hasText(cohort)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "소속을 선택해주세요.");
+        Optional<User> found = userRepository.findByLoginId(loginId);
+        if (found.isEmpty()) {
+            passwordEncoder.matches(dto.password(), dummyHash);
+            log.warn("[LOGIN_DENY] unknown-id ip={}", ip);
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
-        User user = userRepository.findByNameAndCohort(dto.name().trim(), cohort)
-                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS,
-                        "등록된 회원이 아니에요. 이름과 소속을 확인해주세요."));
-        // 관리자가 비밀번호 없이 회원 탭으로 들어오는 길을 막는다.
-        if (user.isAdmin()) {
-            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS,
-                    "이 계정은 관리자예요. ‘관리자’ 탭에서 비밀번호로 로그인하세요.");
+        User user = found.get();
+        if (user.isLocked(now)) {
+            log.warn("[LOGIN_DENY] locked loginId={} ip={}", loginId, ip);
+            throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
         }
-        return user;
-    }
-
-    /**
-     * refresh 쿠키로 새 access 토큰. 슬라이딩 만료 — refresh 도 새로 발급해 활동 중이면 끊기지 않는다.
-     * 사용자를 다시 조회해 현재 등급을 반영한다(삭제된 회원은 여기서 끊긴다).
-     */
-    @Transactional(readOnly = true)
-    public RefreshResult refresh(String refreshToken) {
-        if (!StringUtils.hasText(refreshToken) || !jwtTokenProvider.validateRefreshToken(refreshToken)) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, SESSION_EXPIRED);
+        if (!passwordEncoder.matches(dto.password(), user.passwordHash())) {
+            User failed = userRepository.save(user.withLoginFailure(maxFailures, lockDuration, now));
+            log.warn("[LOGIN_DENY] bad-password loginId={} ip={} fails={}", loginId, ip, failed.failedLoginCount());
+            if (failed.isLocked(now)) {
+                throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
+            }
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
-        User user = userRepository.findById(jwtTokenProvider.getUserId(refreshToken))
-                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, SESSION_EXPIRED));
-        return new RefreshResult(
-                jwtTokenProvider.createAccessToken(user.id(), user.role().name()),
-                jwtTokenProvider.createRefreshToken(user.id()));
+        if (user.failedLoginCount() > 0 || user.lockedUntil() != null) {
+            user = userRepository.save(user.withLoginSuccess());
+        }
+        boolean remember = Boolean.TRUE.equals(dto.rememberMe());
+        String token = sessionService.create(user.id(), remember, ip, userAgent);
+        log.info("[LOGIN] loginId={} role={} remember={} ip={}", loginId, user.role(), remember, ip);
+        return new LoginResult(toResponse(user), token, remember);
     }
 
     @Transactional(readOnly = true)
@@ -109,22 +106,94 @@ public class AuthService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, SESSION_EXPIRED));
     }
 
-    /** 로그인 드롭다운용. 관리자는 제외(관리자 탭에서 이름을 직접 입력). 소속·이름 모두 정렬. */
+    /** 링크를 열었을 때 화면에 보여줄 정보. 못 쓰는 링크는 이유를 구분하지 않고 같은 오류. */
     @Transactional(readOnly = true)
-    public List<RosterGroupDto> roster() {
-        Map<String, List<String>> byCohort = userRepository.findAll().stream()
-                .filter(u -> !u.isAdmin() && StringUtils.hasText(u.cohort()))
-                .collect(Collectors.groupingBy(User::cohort, TreeMap::new,
-                        Collectors.mapping(User::name, Collectors.toCollection(ArrayList::new))));
-        List<RosterGroupDto> out = new ArrayList<>();
-        byCohort.forEach((cohort, names) -> {
-            Collections.sort(names);
-            out.add(new RosterGroupDto(cohort, names));
-        });
-        return out;
+    public InviteInfoDto inspectInvite(String code) {
+        Invite invite = usableInvite(inviteRepository.findByTokenHash(hashOrNull(code)));
+        if (invite.purpose() == InvitePurpose.PASSWORD_RESET) {
+            User target = userRepository.findById(invite.targetUserId())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.INVITE_INVALID));
+            return new InviteInfoDto(invite.purpose(), target.loginId(), target.name(), invite.expiresAt());
+        }
+        return new InviteInfoDto(invite.purpose(), null, null, invite.expiresAt());
     }
 
-    private static UserResponseDto toResponse(User u) {
-        return new UserResponseDto(u.publicId(), u.name(), u.cohort(), u.role(), u.createdDate());
+    @Transactional
+    public UserResponseDto signup(SignupRequestDto dto) {
+        String loginId = CredentialPolicy.normalizeLoginId(dto.loginId());
+        CredentialPolicy.checkLoginId(loginId);
+        CredentialPolicy.checkPassword(dto.password(), loginId);
+        String name = dto.name().trim();
+        if (name.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "이름을 입력해주세요.");
+        }
+
+        Invite invite = usableInvite(inviteRepository.findByTokenHashForUpdate(hashOrNull(dto.code())));
+        if (invite.purpose() != InvitePurpose.SIGNUP) {
+            throw new BusinessException(ErrorCode.INVITE_INVALID);
+        }
+        if (userRepository.existsByLoginId(loginId)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+        }
+        User created;
+        try {
+            created = userRepository.save(User.newMember(loginId, name, passwordEncoder.encode(dto.password())));
+        } catch (DataIntegrityViolationException e) {
+            // 같은 아이디로 동시에 가입한 경우 — 유니크 제약이 막는다.
+            throw new BusinessException(ErrorCode.DUPLICATE_LOGIN_ID);
+        }
+        inviteRepository.save(invite.used());
+        log.info("[SIGNUP] loginId={} inviteId={}", loginId, invite.id());
+        return toResponse(created);
+    }
+
+    /** 재설정 링크로 새 비밀번호. 잠금 해제 + 그 회원의 모든 세션 종료. */
+    @Transactional
+    public void resetPassword(PasswordResetRequestDto dto) {
+        Invite invite = usableInvite(inviteRepository.findByTokenHashForUpdate(hashOrNull(dto.code())));
+        if (invite.purpose() != InvitePurpose.PASSWORD_RESET) {
+            throw new BusinessException(ErrorCode.INVITE_INVALID);
+        }
+        User user = userRepository.findById(invite.targetUserId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVITE_INVALID));
+        CredentialPolicy.checkPassword(dto.password(), user.loginId());
+        userRepository.save(user.withPassword(passwordEncoder.encode(dto.password())));
+        inviteRepository.save(invite.used());
+        sessionService.revokeAll(user.id());
+        log.info("[PASSWORD_RESET] loginId={} inviteId={}", user.loginId(), invite.id());
+    }
+
+    /** 로그인한 본인의 비밀번호 변경. 지금 세션만 남기고 다른 기기는 로그아웃. */
+    @Transactional
+    public void changePassword(Long userId, String currentSessionId, String currentPassword, String newPassword) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, SESSION_EXPIRED));
+        if (!passwordEncoder.matches(currentPassword, user.passwordHash())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "현재 비밀번호가 올바르지 않습니다.");
+        }
+        if (currentPassword.equals(newPassword)) {
+            throw new BusinessException(ErrorCode.WEAK_PASSWORD, "지금과 다른 비밀번호를 입력해주세요.");
+        }
+        CredentialPolicy.checkPassword(newPassword, user.loginId());
+        userRepository.save(user.withPassword(passwordEncoder.encode(newPassword)));
+        sessionService.revokeOthers(userId, currentSessionId);
+        log.info("[PASSWORD_CHANGE] loginId={}", user.loginId());
+    }
+
+    private Invite usableInvite(Optional<Invite> found) {
+        return found.filter(i -> i.isUsable(LocalDateTime.now(clock)))
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVITE_INVALID));
+    }
+
+    /** 코드가 비었거나 비정상 길이면 어떤 해시와도 맞지 않는 값. */
+    private static String hashOrNull(String code) {
+        if (!StringUtils.hasText(code) || code.length() > 100) {
+            return "-";
+        }
+        return SecureTokens.hash(code.trim());
+    }
+
+    static UserResponseDto toResponse(User u) {
+        return new UserResponseDto(u.publicId(), u.loginId(), u.name(), u.cohort(), u.role(), u.createdDate());
     }
 }

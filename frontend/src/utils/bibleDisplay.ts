@@ -24,7 +24,7 @@ export interface BibleDisplay {
   lineHeight: number;
 }
 
-export const DEFAULT_DISPLAY: BibleDisplay = { fontSize: 17, lineHeight: 1.85 };
+export const DEFAULT_DISPLAY: BibleDisplay = { fontSize: 17, lineHeight: 2.1 };
 
 export function loadDisplay(): BibleDisplay {
   try {

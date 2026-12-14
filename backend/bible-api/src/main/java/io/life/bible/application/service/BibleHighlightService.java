@@ -22,7 +22,7 @@ import java.util.Optional;
 /**
  * 절 형광펜 — 개인이 절에 색을 칠한다.
  *
- * <p><b>개인 데이터다.</b> userId 는 항상 JWT 에서 온다. 남의 형광펜을 보거나 고치는 경로를 만들지 말 것.
+ * <p><b>개인 데이터다.</b> userId 는 항상 세션에서 온다. 남의 형광펜을 보거나 고치는 경로를 만들지 말 것.
  */
 @Service
 @RequiredArgsConstructor

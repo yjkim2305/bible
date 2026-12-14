@@ -1,6 +1,6 @@
 server:
   port: 8089
-  # 앞단 프록시(Cloudflare 터널/nginx)의 X-Forwarded-* 반영 (refresh 쿠키 Secure 판정 근거).
+  # 앞단 프록시(Cloudflare 터널/nginx)의 X-Forwarded-* 반영 (세션 쿠키 Secure 판정 근거).
   forward-headers-strategy: framework
   compression:
     # 장 본문·검색 결과가 전부 텍스트라 gzip 효과가 크다(5KB → 1.5KB 수준).
@@ -35,21 +35,29 @@ spring:
         # 스키마 자체는 DB 에 먼저 있어야 한다: CREATE SCHEMA IF NOT EXISTS bible; (docker 는 initdb 스크립트가 만든다)
         default_schema: ${BIBLE_DB_SCHEMA:bible}
 
-# 값을 바꾸면 발급된 토큰이 전부 무효 → 전원 재로그인.
-jwt:
-  secret: ${JWT_SECRET:devOnlyInsecureJwtSecretChangeMeViaEnvAtLeast256BitsLongOk}
-  access-token-expiration: 3600000
-  refresh-token-expiration: ${JWT_REFRESH_EXPIRATION:2592000000}
-
 # 관리자 계정. ADMIN_PASSWORD 가 비어 있으면 손대지 않는다(AdminBootstrap).
+# 값이 있으면 기동 때마다 그 비밀번호로 맞추고 잠금을 푼다 → 운영에서는 첫 기동 후 비워두는 걸 권장.
 admin:
+  login-id: ${ADMIN_LOGIN_ID:admin}
   name: ${ADMIN_NAME:관리자}
   password: ${ADMIN_PASSWORD:}
 
-# 자동로그인 refresh 쿠키. https 전용 운영이면 true 로 Secure 강제.
 auth:
+  # 세션 쿠키. https 전용 운영이면 true 로 Secure 강제(요청이 https 면 자동으로 Secure).
   cookie:
     secure: ${AUTH_COOKIE_SECURE:false}
+  # 서버 세션 수명(ISO-8601). idle = 요청 없이 지나면 만료, absolute = 활동과 무관한 최종 만료.
+  session:
+    idle: ${AUTH_SESSION_IDLE:PT2H}
+    absolute: ${AUTH_SESSION_ABSOLUTE:PT12H}
+    remember-idle: ${AUTH_REMEMBER_IDLE:P30D}
+    remember-absolute: ${AUTH_REMEMBER_ABSOLUTE:P90D}
+  # 연속 실패 잠금.
+  lock:
+    max-failures: 5
+    duration: PT15M
+  # 관리자가 만든 비밀번호 재설정 링크 유효기간.
+  reset-link-validity: PT24H
 
 logging:
   level:

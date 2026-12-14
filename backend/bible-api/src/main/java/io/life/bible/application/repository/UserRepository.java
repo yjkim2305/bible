@@ -1,7 +1,6 @@
 package io.life.bible.application.repository;
 
 import io.life.bible.domain.User;
-import io.life.bible.domain.UserRole;
 
 import java.util.List;
 import java.util.Optional;
@@ -10,9 +9,12 @@ public interface UserRepository {
 
     Optional<User> findById(Long id);
 
-    Optional<User> findByNameAndCohort(String name, String cohort);
+    Optional<User> findByPublicId(String publicId);
 
-    Optional<User> findFirstByNameAndRole(String name, UserRole role);
+    /** loginId 는 소문자로 정규화된 값으로 찾는다. */
+    Optional<User> findByLoginId(String loginId);
+
+    boolean existsByLoginId(String loginId);
 
     List<User> findAll();
 

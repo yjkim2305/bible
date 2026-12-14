@@ -1,5 +1,6 @@
 package io.life.bible.infrastructure.audit;
 
+import io.life.bible.infrastructure.security.ClientIp;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,7 @@ public class BibleAuditInterceptor implements HandlerInterceptor {
 
         String path = request.getRequestURI();
         recorder.record(actorUserId, role, request.getMethod(), path,
-                areaOf(path), response.getStatus(), clientIp(request));
+                areaOf(path), response.getStatus(), ClientIp.of(request));
     }
 
     /**
@@ -53,12 +54,4 @@ public class BibleAuditInterceptor implements HandlerInterceptor {
         return "read";
     }
 
-    private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return request.getRemoteAddr();
-    }
 }

@@ -28,91 +28,68 @@ export class ApiError extends Error {
   }
 }
 
-const ACCESS_TOKEN_KEY = 'accessToken';
-
-/**
- * access 토큰 저장. persistent=true(자동로그인) → localStorage(브라우저 재시작에도 유지),
- * false(세션 한정) → sessionStorage(탭 닫으면 사라짐). 둘 다 정리 후 한 곳에만 저장.
+/*
+ * 인증은 서버 세션 쿠키(HttpOnly)다. JS 는 세션 토큰을 보지도 저장하지도 않는다 —
+ * localStorage 에 토큰이 없으니 XSS 가 있어도 세션을 들고 나갈 수 없다.
+ *
+ * 쿠키 인증이라 CSRF 방어가 필요하다. 서버가 내려주는 XSRF-TOKEN 쿠키(JS 로 읽을 수 있음)를
+ * 변경 요청마다 X-XSRF-TOKEN 헤더로 돌려보낸다. 다른 사이트는 이 쿠키를 읽을 수 없어 헤더를 못 만든다.
  */
-export function setAccessToken(token: string, persistent: boolean): void {
-  clearAccessToken();
-  (persistent ? localStorage : sessionStorage).setItem(ACCESS_TOKEN_KEY, token);
+const CSRF_COOKIE = 'XSRF-TOKEN';
+const CSRF_HEADER = 'X-XSRF-TOKEN';
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function readCookie(name: string): string | null {
+  const hit = document.cookie.split('; ').find(c => c.startsWith(`${name}=`));
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null;
 }
 
-export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_TOKEN_KEY) ?? sessionStorage.getItem(ACCESS_TOKEN_KEY);
-}
+let csrfPromise: Promise<void> | null = null;
 
-export function clearAccessToken(): void {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  sessionStorage.removeItem(ACCESS_TOKEN_KEY);
-}
-
-function getAuthHeaders(): Record<string, string> {
-  const token = getAccessToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-// 동시에 여러 요청이 401이 나도 refresh 호출은 한 번만. 진행 중 Promise 를 공유한다.
-let refreshPromise: Promise<string | null> | null = null;
-
-/**
- * HttpOnly refresh 쿠키로 새 access 토큰을 받아온다(자동로그인 핵심).
- * 성공 시 쿠키가 유효 = 자동로그인 사용자 → access 토큰을 localStorage 에 영구 저장.
- * 실패(쿠키 없음/만료)면 null.
- */
-function refreshAccessToken(): Promise<string | null> {
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      try {
-        const res = await fetch(`${BASE_URL}/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-        });
-        if (!res.ok) return null;
-        const data = (await res.json()) as { accessToken: string };
-        setAccessToken(data.accessToken, true);
-        return data.accessToken;
-      } catch {
-        return null;
-      } finally {
-        refreshPromise = null;
-      }
-    })();
+/** XSRF-TOKEN 쿠키가 없으면 한 번 받아온다(동시 요청은 하나의 호출을 공유). */
+function ensureCsrfCookie(force = false): Promise<void> {
+  if (!force && readCookie(CSRF_COOKIE)) return Promise.resolve();
+  if (!csrfPromise) {
+    csrfPromise = fetch(`${BASE_URL}/auth/csrf`, { credentials: 'same-origin' })
+      .then(() => undefined)
+      .finally(() => { csrfPromise = null; });
   }
-  return refreshPromise;
+  return csrfPromise;
 }
 
-export async function fetchApi<T>(path: string, init?: RequestInit, _retried = false): Promise<T> {
-  const hadToken = !!getAccessToken();
+/** 로그인·가입·재설정 화면에서는 401 이 "세션 만료"가 아니라 그 요청의 실패다. */
+const PUBLIC_PATHS = ['/login', '/signup', '/reset-password'];
+
+export async function fetchApi<T>(path: string, init?: RequestInit, _csrfRetried = false): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const unsafe = !SAFE_METHODS.has(method);
+  if (unsafe) await ensureCsrfCookie();
+
+  const csrf = unsafe ? readCookie(CSRF_COOKIE) : null;
   const res = await fetch(`${BASE_URL}${path}`, {
     ...init,
-    credentials: 'include', // refresh 쿠키 송수신
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
-      ...getAuthHeaders(),
+      ...(csrf ? { [CSRF_HEADER]: csrf } : {}),
       ...init?.headers,
     },
   });
 
-  // /auth/* (login·refresh·logout) 의 401 은 "세션 만료"가 아니라 요청 자체의 실패(비번 오류 등).
-  // → refresh 인터셉터를 건너뛰고 아래 일반 에러 파싱으로 떨어뜨려 서버의 실제 메시지를 그대로 노출한다.
-  const isAuthEndpoint = path.startsWith('/auth/');
+  // CSRF 토큰이 낡았을 수 있다(서버 재시작 등) → 새로 받아 한 번만 재시도.
+  if (res.status === 403 && unsafe && !_csrfRetried) {
+    await ensureCsrfCookie(true);
+    return fetchApi<T>(path, init, true);
+  }
 
-  if (res.status === 401 && !isAuthEndpoint) {
-    if (!_retried) {
-      // access 토큰 만료 추정 → refresh 1회 시도 후 원요청 재시도(사용자 모르게).
-      const newToken = await refreshAccessToken();
-      if (newToken) {
-        return fetchApi<T>(path, init, true);
-      }
-    }
-    clearAccessToken();
-    // 로그인 상태였다가 refresh 실패한 경우에만 로그인 화면으로. 최초 진입(미로그인)은 라우트 가드가 처리.
-    if (hadToken && window.location.pathname !== '/login') {
+  // /auth/* 의 401 은 그 요청의 실패(비밀번호 오류 등), /users/me 의 401 은 "아직 로그인 전" —
+  // 둘 다 화면이 알아서 처리한다. 그 밖의 401 은 세션 만료 → 로그인 화면으로.
+  const isAuthProbe = path.startsWith('/auth/') || path === '/users/me';
+  if (res.status === 401 && !isAuthProbe) {
+    if (!PUBLIC_PATHS.includes(window.location.pathname)) {
       window.location.href = '/login';
     }
-    throw new ApiError(401, { code: 'UNAUTHORIZED', message: '인증이 만료되었습니다. 다시 로그인해주세요.' });
+    throw new ApiError(401, { code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' });
   }
 
   if (!res.ok) {

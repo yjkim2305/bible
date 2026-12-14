@@ -11,6 +11,10 @@ import './index.css';
 // 첫 그림 전에 테마를 붙인다 — render 뒤로 미루면 다크 사용자가 흰 화면을 한 번 보고 깜빡인다.
 applyTheme(loadTheme());
 
+// 예전 JWT 방식이 남긴 토큰 정리 — 지금은 HttpOnly 세션 쿠키만 쓴다.
+localStorage.removeItem('accessToken');
+sessionStorage.removeItem('accessToken');
+
 const queryClient = new QueryClient();
 
 createRoot(document.getElementById('root')!).render(

@@ -2,5 +2,5 @@
 .idea/
 .vscode/
 
-# 회원 실명 로스터 — 공개 저장소에 올리지 않는다. 형식은 members.example.csv 참고.
+# 예전 회원 실명 로스터(더 이상 쓰지 않음) — 공개 저장소에 올리지 않는다.
 backend/bible-api/src/main/resources/members.csv

@@ -7,7 +7,8 @@ export interface AuthState {
   user: UserResponse | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (accessToken: string, rememberMe: boolean) => Promise<void>;
+  /** 로그인 API 가 돌려준 회원으로 상태를 채운다(세션 쿠키는 이미 브라우저에 있다). */
+  setLoggedIn: (user: UserResponse) => void;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }

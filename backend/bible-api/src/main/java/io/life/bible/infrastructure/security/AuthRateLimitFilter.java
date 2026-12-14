@@ -1,4 +1,4 @@
-package io.life.bible.infrastructure.web;
+package io.life.bible.infrastructure.security;
 
 import io.life.bible.common.exception.ErrorCode;
 import jakarta.servlet.FilterChain;
@@ -7,7 +7,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -18,58 +17,60 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 로그인 엔드포인트(POST /api/auth/login) IP 기반 속도 제한.
+ * 인증 엔드포인트 IP 기반 속도 제한 — 로그인·가입·재설정·링크 조회.
  *
- * <p>관리자 비밀번호 무차별 대입과 로스터 이름 대입을 둔화한다.
- * 인메모리 고정 윈도우(1분 / IP당 {@value MAX_ATTEMPTS}회). 단일 인스턴스 전제.
- * 다중 인스턴스/영구 제한이 필요하면 Redis 등 외부 저장소로 교체.
+ * <p>인메모리 고정 윈도우(1분 / IP·엔드포인트당 {@value MAX_ATTEMPTS}회). 단일 인스턴스 전제.
+ * 계정 단위 보호(연속 실패 잠금)는 AuthService 가 맡고, 이건 여러 아이디를 훑는 대입을 늦춘다.
  *
- * <p>보안 필터 체인 이후에 실행(LOWEST_PRECEDENCE)되어 CORS 헤더가 응답에 반영된 상태에서
- * 429를 내려준다. Cloudflare 터널·nginx 등 프록시 뒤를 고려해 X-Forwarded-For 의 첫 IP를 우선 사용
- * (Cloudflare 가 실제 클라이언트 IP를 X-Forwarded-For 에 넣고 nginx 가 뒤에 덧붙이므로 첫 값이 원 클라이언트).
+ * <p>보안 필터 체인 이후(LOWEST_PRECEDENCE)에 돌아 CORS 헤더가 붙은 상태에서 429 를 낸다.
  */
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE)
-public class LoginRateLimitFilter extends OncePerRequestFilter {
+public class AuthRateLimitFilter extends OncePerRequestFilter {
 
-    private static final String LOGIN_PATH = "/api/auth/login";
-    private static final long WINDOW_MS = 60_000L;     // 1분 고정 윈도우
-    private static final int MAX_ATTEMPTS = 10;        // IP당 윈도우 내 허용 횟수
-    private static final int MAX_TRACKED_IPS = 10_000; // 메모리 폭주 가드
+    private static final long WINDOW_MS = 60_000L;
+    private static final int MAX_ATTEMPTS = 10;
+    private static final int MAX_TRACKED_KEYS = 10_000;
 
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!LOGIN_PATH.equals(request.getRequestURI()) || !HttpMethod.POST.matches(request.getMethod())) {
-            chain.doFilter(request, response);
-            return;
-        }
-        if (exceedsLimit(clientIp(request))) {
+        String bucket = bucketOf(request);
+        if (bucket != null && exceedsLimit(bucket + "|" + ClientIp.of(request))) {
             writeTooManyRequests(response);
             return;
         }
         chain.doFilter(request, response);
     }
 
-    private boolean exceedsLimit(String ip) {
-        long now = System.currentTimeMillis();
-        if (windows.size() > MAX_TRACKED_IPS) {
-            windows.entrySet().removeIf(e -> now - e.getValue().start > WINDOW_MS);
+    /** 제한 대상이면 묶음 이름, 아니면 null. */
+    static String bucketOf(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String method = request.getMethod();
+        if ("POST".equals(method)) {
+            return switch (uri) {
+                case "/api/auth/login" -> "login";
+                case "/api/auth/signup" -> "signup";
+                case "/api/auth/password-reset" -> "reset";
+                default -> null;
+            };
         }
-        Window window = windows.compute(ip, (key, cur) ->
-                (cur == null || now - cur.start > WINDOW_MS) ? new Window(now) : cur);
-        return window.count.incrementAndGet() > MAX_ATTEMPTS;
+        if ("GET".equals(method) && uri.startsWith("/api/auth/invites/")) {
+            return "invite";
+        }
+        return null;
     }
 
-    private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
+    private boolean exceedsLimit(String key) {
+        long now = System.currentTimeMillis();
+        if (windows.size() > MAX_TRACKED_KEYS) {
+            windows.entrySet().removeIf(e -> now - e.getValue().start > WINDOW_MS);
         }
-        return request.getRemoteAddr();
+        Window window = windows.compute(key, (k, cur) ->
+                (cur == null || now - cur.start > WINDOW_MS) ? new Window(now) : cur);
+        return window.count.incrementAndGet() > MAX_ATTEMPTS;
     }
 
     private void writeTooManyRequests(HttpServletResponse response) throws IOException {
