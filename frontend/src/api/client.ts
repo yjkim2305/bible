@@ -1,5 +1,3 @@
-const BASE_URL = '/api';
-
 export interface ApiErrorResponse {
   code: string;
   message: string;
@@ -28,86 +26,45 @@ export class ApiError extends Error {
   }
 }
 
-/*
- * 인증은 서버 세션 쿠키(HttpOnly)다. JS 는 세션 토큰을 보지도 저장하지도 않는다 —
- * localStorage 에 토큰이 없으니 XSS 가 있어도 세션을 들고 나갈 수 없다.
- *
- * 쿠키 인증이라 CSRF 방어가 필요하다. 서버가 내려주는 XSRF-TOKEN 쿠키(JS 로 읽을 수 있음)를
- * 변경 요청마다 X-XSRF-TOKEN 헤더로 돌려보낸다. 다른 사이트는 이 쿠키를 읽을 수 없어 헤더를 못 만든다.
- */
-const CSRF_COOKIE = 'XSRF-TOKEN';
-const CSRF_HEADER = 'X-XSRF-TOKEN';
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/* ─────────────── Supabase 오류 → ApiError ───────────────
+ * 화면은 전부 getErrorMessage(ApiError) 로 메시지를 보여준다 → 서버 시절과 같은 모양으로 바꿔 던진다.
+ * DB 함수(RPC)는 message = 한국어, hint = 코드(INVITE_INVALID 등)로 예외를 낸다. */
 
-function readCookie(name: string): string | null {
-  const hit = document.cookie.split('; ').find(c => c.startsWith(`${name}=`));
-  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null;
+interface PostgrestLikeError { message: string; code?: string; hint?: string | null; details?: string | null }
+interface AuthLikeError { message: string; status?: number; code?: string; name?: string }
+
+const AUTH_MESSAGES: Record<string, { code: string; message: string; status: number }> = {
+  invalid_credentials: { code: 'INVALID_CREDENTIALS', message: '아이디 또는 비밀번호가 올바르지 않습니다.', status: 401 },
+  user_already_exists: { code: 'DUPLICATE_LOGIN_ID', message: '이미 쓰고 있는 아이디예요.', status: 409 },
+  email_exists: { code: 'DUPLICATE_LOGIN_ID', message: '이미 쓰고 있는 아이디예요.', status: 409 },
+  weak_password: { code: 'WEAK_PASSWORD', message: '비밀번호는 10자 이상이어야 해요.', status: 400 },
+  over_request_rate_limit: { code: 'TOO_MANY_REQUESTS', message: '요청이 너무 많아요. 잠시 후 다시 시도해주세요.', status: 429 },
+  over_email_send_rate_limit: { code: 'TOO_MANY_REQUESTS', message: '요청이 너무 많아요. 잠시 후 다시 시도해주세요.', status: 429 },
+  user_banned: { code: 'ACCOUNT_LOCKED', message: '잠긴 계정이에요. 관리자에게 문의하세요.', status: 423 },
+  // 가입 트리거가 거절하면 Auth 는 사유를 숨기고 이렇게만 준다(대부분 초대 코드 문제).
+  unexpected_failure: { code: 'INVITE_INVALID', message: '가입하지 못했어요. 초대 링크가 아직 유효한지 확인해 주세요.', status: 400 },
+};
+
+/** supabase.rpc / from(...) 의 오류. */
+export function fromPostgrestError(error: PostgrestLikeError): ApiError {
+  if (error.code === 'PGRST301' || error.code === '42501' && error.hint === 'UNAUTHORIZED') {
+    return new ApiError(401, { code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' });
+  }
+  if (error.code === '42501') {
+    return new ApiError(403, { code: error.hint || 'FORBIDDEN', message: error.hint ? error.message : '권한이 없어요.' });
+  }
+  if (error.hint && /^[A-Z_]+$/.test(error.hint)) {
+    return new ApiError(400, { code: error.hint, message: error.message });
+  }
+  return new ApiError(500, { code: 'UNKNOWN_ERROR', message: '요청을 처리하지 못했어요. 잠시 후 다시 시도해주세요.' });
 }
 
-let csrfPromise: Promise<void> | null = null;
-
-/** XSRF-TOKEN 쿠키가 없으면 한 번 받아온다(동시 요청은 하나의 호출을 공유). */
-function ensureCsrfCookie(force = false): Promise<void> {
-  if (!force && readCookie(CSRF_COOKIE)) return Promise.resolve();
-  if (!csrfPromise) {
-    csrfPromise = fetch(`${BASE_URL}/auth/csrf`, { credentials: 'same-origin' })
-      .then(() => undefined)
-      .finally(() => { csrfPromise = null; });
-  }
-  return csrfPromise;
-}
-
-/** 로그인·가입·재설정 화면에서는 401 이 "세션 만료"가 아니라 그 요청의 실패다. */
-const PUBLIC_PATHS = ['/login', '/signup', '/reset-password'];
-
-export async function fetchApi<T>(path: string, init?: RequestInit, _csrfRetried = false): Promise<T> {
-  const method = (init?.method ?? 'GET').toUpperCase();
-  const unsafe = !SAFE_METHODS.has(method);
-  if (unsafe) await ensureCsrfCookie();
-
-  const csrf = unsafe ? readCookie(CSRF_COOKIE) : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(csrf ? { [CSRF_HEADER]: csrf } : {}),
-      ...init?.headers,
-    },
-  });
-
-  // CSRF 토큰이 낡았을 수 있다(서버 재시작 등) → 새로 받아 한 번만 재시도.
-  if (res.status === 403 && unsafe && !_csrfRetried) {
-    await ensureCsrfCookie(true);
-    return fetchApi<T>(path, init, true);
-  }
-
-  // /auth/* 의 401 은 그 요청의 실패(비밀번호 오류 등), /users/me 의 401 은 "아직 로그인 전" —
-  // 둘 다 화면이 알아서 처리한다. 그 밖의 401 은 세션 만료 → 로그인 화면으로.
-  const isAuthProbe = path.startsWith('/auth/') || path === '/users/me';
-  if (res.status === 401 && !isAuthProbe) {
-    if (!PUBLIC_PATHS.includes(window.location.pathname)) {
-      window.location.href = '/login';
-    }
-    throw new ApiError(401, { code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' });
-  }
-
-  if (!res.ok) {
-    let errorResponse: ApiErrorResponse;
-    try {
-      errorResponse = await res.json();
-    } catch {
-      errorResponse = {
-        code: 'UNKNOWN_ERROR',
-        message: `서버 오류가 발생했습니다. (${res.status})`,
-      };
-    }
-    throw new ApiError(res.status, errorResponse);
-  }
-
-  const text = await res.text();
-  if (!text) return undefined as T;
-  return JSON.parse(text) as T;
+/** supabase.auth.* 의 오류. */
+export function fromAuthError(error: AuthLikeError): ApiError {
+  const known = error.code ? AUTH_MESSAGES[error.code] : undefined;
+  if (known) return new ApiError(known.status, { code: known.code, message: known.message });
+  if (error.status === 429) return new ApiError(429, { code: 'TOO_MANY_REQUESTS', message: AUTH_MESSAGES.over_request_rate_limit.message });
+  return new ApiError(error.status ?? 500, { code: 'AUTH_ERROR', message: '로그인 처리 중 문제가 생겼어요. 잠시 후 다시 시도해주세요.' });
 }
 
 export function getErrorMessage(error: unknown): string {

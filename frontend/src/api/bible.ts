@@ -1,8 +1,11 @@
-import { fetchApi } from './client';
+import * as personal from '../lib/personal';
+import * as bibleText from '../lib/bible/read';
+import { searchBible as searchBibleText } from '../lib/bible/search';
 
 /**
- * 성경 API — bible-api(:8089). 로그인과 같은 서버라
- * 프론트에서는 다른 API 와 똑같이 fetchApi 를 쓴다(별도 베이스 URL·토큰 처리 불필요).
+ * 성경 API. 본문(목차·장·검색·절 참조)은 서버 없이 브라우저에서 정적 JSON(public/bible)으로 처리하고
+ * (src/lib/bible), 개인 데이터(읽기표·형광펜·통독 계획)는 Supabase 테이블(src/lib/personal)에 둔다.
+ * 본문 함수도 실패하면 서버 시절과 같은 ApiError(같은 code·문구)를 던진다.
  */
 
 export type Testament = 'OLD' | 'NEW';
@@ -78,10 +81,10 @@ export interface ReferenceResult {
   verses: BibleVerse[];
 }
 
-export const getBooks = () => fetchApi<BibleBook[]>('/bible/books');
+export const getBooks = (): Promise<BibleBook[]> => bibleText.getBooks();
 
-export const getChapter = (book: string | number, chapter: number) =>
-  fetchApi<BibleChapter>(`/bible/books/${encodeURIComponent(String(book))}/chapters/${chapter}`);
+export const getChapter = (book: string | number, chapter: number): Promise<BibleChapter> =>
+  bibleText.getChapter(book, chapter);
 
 export interface SearchParams {
   q: string;
@@ -91,21 +94,14 @@ export interface SearchParams {
   size?: number;
 }
 
-export function searchBible({ q, scope, book, page, size }: SearchParams) {
-  const params = new URLSearchParams({ q });
-  if (scope) params.set('scope', scope);
-  if (book) params.set('book', book);
-  if (page !== undefined) params.set('page', String(page));
-  if (size !== undefined) params.set('size', String(size));
-  return fetchApi<SearchResult>(`/bible/search?${params}`);
+export function searchBible(params: SearchParams): Promise<SearchResult> {
+  return searchBibleText(params);
 }
 
-export const getByReference = (q: string) =>
-  fetchApi<ReferenceResult[]>(`/bible/refs?q=${encodeURIComponent(q)}`);
+export const getByReference = (q: string): Promise<ReferenceResult[]> => bibleText.getByReference(q);
 
 /** 입력이 절 참조("창1:1")로 읽히는지. 검색창이 "이동"과 "검색" 중 뭘 할지 고를 때 쓴다. */
-export const probeReference = (q: string) =>
-  fetchApi<boolean>(`/bible/refs/probe?q=${encodeURIComponent(q)}`);
+export const probeReference = (q: string): Promise<boolean> => bibleText.probeReference(q);
 
 /** "창세기 1장 1절" 형태의 표시용 주소. */
 export function verseReference(bookName: string, chapter: number, verse: number): string {
@@ -215,22 +211,17 @@ export interface ReadingProgress {
  * 표시/해제 API 는 갱신된 진도표 전체를 돌려준다 → 재조회 없이 캐시를 바로 갈아끼운다.
  * 폰에서 장을 연속으로 누를 때 왕복이 절반으로 준다.
  */
-export const getReadingProgress = () => fetchApi<ReadingProgress>('/bible/reading');
+export const getReadingProgress = personal.getReadingProgress;
 
-export const markChapterRead = (book: string | number, chapter: number) =>
-  fetchApi<ReadingProgress>(`/bible/reading/${encodeURIComponent(String(book))}/${chapter}`, { method: 'PUT' });
+export const markChapterRead = personal.markChapterRead;
 
-export const unmarkChapterRead = (book: string | number, chapter: number) =>
-  fetchApi<ReadingProgress>(`/bible/reading/${encodeURIComponent(String(book))}/${chapter}`, { method: 'DELETE' });
+export const unmarkChapterRead = personal.unmarkChapterRead;
 
-export const markBookRead = (book: string | number) =>
-  fetchApi<ReadingProgress>(`/bible/reading/${encodeURIComponent(String(book))}`, { method: 'PUT' });
+export const markBookRead = personal.markBookRead;
 
-export const unmarkBookRead = (book: string | number) =>
-  fetchApi<ReadingProgress>(`/bible/reading/${encodeURIComponent(String(book))}`, { method: 'DELETE' });
+export const unmarkBookRead = personal.unmarkBookRead;
 
-export const resetReadingProgress = () =>
-  fetchApi<ReadingProgress>('/bible/reading', { method: 'DELETE' });
+export const resetReadingProgress = personal.resetReadingProgress;
 
 /** 0~100 정수 퍼센트. 0장일 때 NaN 이 나오지 않게 분모를 지킨다. */
 export function progressPercent(read: number, total: number): number {
@@ -256,21 +247,14 @@ export interface VerseHighlight {
 }
 
 /** 읽기 화면용 — 열려 있는 장만. */
-export const getChapterHighlights = (book: string | number, chapter: number) =>
-  fetchApi<VerseHighlight[]>(`/bible/highlights/${encodeURIComponent(String(book))}/${chapter}`);
+export const getChapterHighlights = personal.getChapterHighlights;
 
 /** 모아보기용 — 전체(본문 포함). */
-export const getAllHighlights = () => fetchApi<VerseHighlight[]>('/bible/highlights');
+export const getAllHighlights = personal.getAllHighlights;
 
-export const setHighlight = (book: string | number, chapter: number, verse: number, color: HighlightColor) =>
-  fetchApi<VerseHighlight>(
-    `/bible/highlights/${encodeURIComponent(String(book))}/${chapter}/${verse}`,
-    { method: 'PUT', body: JSON.stringify({ color }) });
+export const setHighlight = personal.setHighlight;
 
-export const eraseHighlight = (book: string | number, chapter: number, verse: number) =>
-  fetchApi<void>(
-    `/bible/highlights/${encodeURIComponent(String(book))}/${chapter}/${verse}`,
-    { method: 'DELETE' });
+export const eraseHighlight = personal.eraseHighlight;
 
 /* ─────────────────── 장 전체 복사·공유 ─────────────────── */
 
@@ -289,10 +273,7 @@ export function chapterShareText(chapter: BibleChapter): string {
  * 여러 장 한 번에 표시/해제. 폰에서 칸을 쭉 끌었을 때 손을 뗄 때 한 번만 부른다 —
  * 장마다 호출하면 40장 끌 때 40번이 나간다.
  */
-export const setChaptersRead = (book: string | number, chapters: number[], read: boolean) =>
-  fetchApi<ReadingProgress>(
-    `/bible/reading/${encodeURIComponent(String(book))}/chapters`,
-    { method: 'PUT', body: JSON.stringify({ chapters, read }) });
+export const setChaptersRead = personal.setChaptersRead;
 
 /* ─────────────────── 통독 계획 ─────────────────── */
 
@@ -341,17 +322,11 @@ export const PLAN_SCOPE_LABELS: Record<PlanScope, string> = {
   ALL: '성경 전체', OLD: '구약', NEW: '신약',
 };
 
-export const getReadingPlan = (day?: number) =>
-  fetchApi<ReadingPlan>(`/bible/plan${day ? `?day=${day}` : ''}`);
+export const getReadingPlan = personal.getReadingPlan;
 
-export const setReadingPlan = (days: number, scope: PlanScope, startDate?: string) =>
-  fetchApi<ReadingPlan>('/bible/plan', {
-    method: 'PUT',
-    body: JSON.stringify({ days, scope, startDate: startDate ?? null }),
-  });
+export const setReadingPlan = personal.setReadingPlan;
 
-export const clearReadingPlan = () =>
-  fetchApi<ReadingPlan>('/bible/plan', { method: 'DELETE' });
+export const clearReadingPlan = personal.clearReadingPlan;
 
 /* 날짜 계산 — <input type="date"> 가 주고받는 'YYYY-MM-DD' 문자열을 그대로 다룬다.
    Date 객체로 바꿔 계산하면 시간대(UTC 변환) 때문에 하루씩 밀리는 일이 생긴다. */

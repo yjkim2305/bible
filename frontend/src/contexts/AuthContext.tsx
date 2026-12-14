@@ -4,6 +4,7 @@ import { AuthContext } from './auth';
 import type { UserResponse } from '../api/auth';
 import { logout as logoutApi } from '../api/auth';
 import { getMe } from '../api/user';
+import { supabase } from '../lib/supabase';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserResponse | null>(null);
@@ -11,12 +12,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    // 세션 쿠키가 살아 있으면 바로 로그인 상태. 401 이면 비로그인.
+    // 저장된 Supabase 세션이 살아 있으면 바로 로그인 상태. 없으면 비로그인.
     // setState 는 비동기 콜백 안에서만 부른다(react-hooks/set-state-in-effect).
     getMe()
       .then(setUser, () => setUser(null))
       .finally(() => setIsLoading(false));
-  }, []);
+
+    // 세션이 밖에서 끝난 경우(토큰 갱신 실패 = 관리자 "전체 로그아웃"·비밀번호 재설정, 다른 탭 로그아웃)
+    // 화면도 비로그인으로 되돌리고 이전 사람의 캐시를 지운다.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT') {
+        queryClient.clear();
+        setUser(null);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [queryClient]);
 
   const refreshUser = async () => {
     try {

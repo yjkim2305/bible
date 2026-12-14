@@ -35,4 +35,7 @@ export const router = createBrowserRouter([
       { path: '*', element: <Navigate to="/bible" replace /> },
     ],
   },
-]);
+], {
+  // GitHub Pages 는 저장소 이름 아래(/bible/)에 올라간다 — vite base 와 같은 값.
+  basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/',
+});
